@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+
+  --bg-light: #f7f6f2;
+  --bg-dark: #0e1116;
+  --surface-light: #ffffff;
+  --surface-dark: #161b22;
+  --surface-subtle-light: #efede7;
+  --surface-subtle-dark: #1f2630;
+  --border-light: #dedad0;
+  --border-dark: #2c3543;
+  --fg-light: #181a1f;
+  --fg-dark: #edf1f7;
+  --muted-light: #5c6270;
+  --muted-dark: #98a2b3;
+  --accent-light: #1d4ed8;
+  --accent-dark: #60a5fa;
+  --accent-fg-light: #ffffff;
+  --accent-fg-dark: #081226;
+
+  --domain-core-light: #2563eb;
+  --domain-core-dark: #60a5fa;
+  --domain-projects-light: #059669;
+  --domain-projects-dark: #34d399;
+  --domain-ideas-light: #d97706;
+  --domain-ideas-dark: #fbbf24;
+  --domain-inbox-light: #7c3aed;
+  --domain-inbox-dark: #c084fc;
+  --danger-light: #dc2626;
+  --danger-dark: #f87171;
+
+  --bg: var(--bg-light);
+  --surface: var(--surface-light);
+  --surface-subtle: var(--surface-subtle-light);
+  --border: var(--border-light);
+  --fg: var(--fg-light);
+  --muted: var(--muted-light);
+  --accent: var(--accent-light);
+  --accent-fg: var(--accent-fg-light);
+  --domain-core: var(--domain-core-light);
+  --domain-projects: var(--domain-projects-light);
+  --domain-ideas: var(--domain-ideas-light);
+  --domain-inbox: var(--domain-inbox-light);
+  --danger: var(--danger-light);
+
+  @media (prefers-color-scheme: dark) {
+    --bg: var(--bg-dark);
+    --surface: var(--surface-dark);
+    --surface-subtle: var(--surface-subtle-dark);
+    --border: var(--border-dark);
+    --fg: var(--fg-dark);
+    --muted: var(--muted-dark);
+    --accent: var(--accent-dark);
+    --accent-fg: var(--accent-fg-dark);
+    --domain-core: var(--domain-core-dark);
+    --domain-projects: var(--domain-projects-dark);
+    --domain-ideas: var(--domain-ideas-dark);
+    --domain-inbox: var(--domain-inbox-dark);
+    --danger: var(--danger-dark);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg: light-dark(var(--bg-light), var(--bg-dark));
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --surface-subtle: light-dark(var(--surface-subtle-light), var(--surface-subtle-dark));
+    --border: light-dark(var(--border-light), var(--border-dark));
+    --fg: light-dark(var(--fg-light), var(--fg-dark));
+    --muted: light-dark(var(--muted-light), var(--muted-dark));
+    --accent: light-dark(var(--accent-light), var(--accent-dark));
+    --accent-fg: light-dark(var(--accent-fg-light), var(--accent-fg-dark));
+    --domain-core: light-dark(var(--domain-core-light), var(--domain-core-dark));
+    --domain-projects: light-dark(var(--domain-projects-light), var(--domain-projects-dark));
+    --domain-ideas: light-dark(var(--domain-ideas-light), var(--domain-ideas-dark));
+    --domain-inbox: light-dark(var(--domain-inbox-light), var(--domain-inbox-dark));
+    --danger: light-dark(var(--danger-light), var(--danger-dark));
+  }
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* Native <dialog> scroll containment (mandatory rules) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+dialog[open] {
+  color: var(--fg);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+}
