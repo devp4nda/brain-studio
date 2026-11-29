@@ -17,10 +17,38 @@ export class GitHubApiError extends Error {
   status: number;
   conflict?: ConflictErrorPayload;
 
-  constructor(message: string, status: number, conflict?: ConflictErrorPayload) {
-    super(message);
+  constructor(
+    message: string,
+    status: number,
+    conflict?: ConflictErrorPayload,
+    options?: ErrorOptions
+  ) {
+    super(message, options);
     this.status = status;
     this.conflict = conflict;
+  }
+}
+
+const GITHUB_TIMEOUT_MS = 10_000;
+
+async function fetchWithTimeout(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+  timeoutMs = GITHUB_TIMEOUT_MS
+): Promise<Response> {
+  try {
+    return await fetchImpl(url, {
+      ...init,
+      signal: init.signal ?? AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "TimeoutError") {
+      throw new GitHubApiError("GitHub API request timed out.", 504, undefined, {
+        cause: err,
+      });
+    }
+    throw err;
   }
 }
 
@@ -44,7 +72,7 @@ export async function fetchAuthenticatedUser(
   token: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<{ login: string }> {
-  const res = await fetchImpl("https://api.github.com/user", {
+  const res = await fetchWithTimeout(fetchImpl, "https://api.github.com/user", {
     headers: githubHeaders(token),
     cache: "no-store",
   });
@@ -65,7 +93,7 @@ async function fetchRawFile(
   fetchImpl: typeof fetch = fetch
 ): Promise<{ content: string; sha: string }> {
   const url = `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/contents/${encodeRepoPath(filePath)}?ref=${encodeURIComponent(target.branch)}`;
-  const res = await fetchImpl(url, {
+  const res = await fetchWithTimeout(fetchImpl, url, {
     headers: githubHeaders(token),
     cache: "no-store",
   });
@@ -93,7 +121,7 @@ export async function fetchGitHubIndex(
   fetchImpl: typeof fetch = fetch
 ): Promise<VaultIndexPayload> {
   const refUrl = `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/git/ref/heads/${encodeURIComponent(target.branch)}`;
-  const refRes = await fetchImpl(refUrl, {
+  const refRes = await fetchWithTimeout(fetchImpl, refUrl, {
     headers: githubHeaders(token),
     cache: "no-store",
   });
@@ -157,7 +185,7 @@ export async function commitGitHubNote(
     ...(params.expectedSha ? { sha: params.expectedSha } : {}),
   };
 
-  const res = await fetchImpl(url, {
+  const res = await fetchWithTimeout(fetchImpl, url, {
     method: "PUT",
     headers: {
       ...githubHeaders(token),
@@ -215,7 +243,7 @@ export async function deleteGitHubNote(
   fetchImpl: typeof fetch = fetch
 ): Promise<void> {
   const url = `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/contents/${encodeRepoPath(params.path)}`;
-  const res = await fetchImpl(url, {
+  const res = await fetchWithTimeout(fetchImpl, url, {
     method: "DELETE",
     headers: {
       ...githubHeaders(token),

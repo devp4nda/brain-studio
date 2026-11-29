@@ -71,7 +71,10 @@ export function AppShell({
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
         <div className="w-full max-w-sm space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--accent)]" />
+          <progress
+            aria-label="Checking vault session"
+            className="loading-spinner mx-auto block"
+          />
           <p className="text-sm text-[var(--muted)]">Checking vault session...</p>
         </div>
       </div>
@@ -194,12 +197,14 @@ export function AppShell({
               {navItems.map((item) => {
                 const active =
                   pathname === item.href ||
+                  (item.href === "/graph" && pathname === "/") ||
                   (item.href === "/notes" && pathname.startsWith("/notes"));
                 const Icon = item.icon;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={active ? "page" : undefined}
                     className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                       active
                         ? "bg-[var(--surface-subtle)] text-[var(--fg)] ring-1 ring-[var(--border)]"

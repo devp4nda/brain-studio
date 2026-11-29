@@ -1,8 +1,14 @@
 import { cookies } from "next/headers";
 import { decryptSession, encryptSession, type SessionPayload } from "./crypto";
 
-export const SESSION_COOKIE_NAME = "brain_studio_session";
-export const OAUTH_STATE_COOKIE_NAME = "brain_studio_oauth_state";
+export const SESSION_COOKIE_NAME =
+  process.env.NODE_ENV === "production"
+    ? "__Host-brain_studio_session"
+    : "brain_studio_session";
+export const OAUTH_STATE_COOKIE_NAME =
+  process.env.NODE_ENV === "production"
+    ? "__Host-brain_studio_oauth_state"
+    : "brain_studio_oauth_state";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 
 export function getRepoConfig() {
@@ -69,4 +75,5 @@ export async function setSessionCookie(payload: SessionPayload): Promise<void> {
 export async function clearSessionCookie(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(SESSION_COOKIE_NAME);
+  cookieStore.delete("brain_studio_session");
 }

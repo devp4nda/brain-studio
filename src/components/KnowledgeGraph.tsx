@@ -11,11 +11,9 @@ import {
 } from "react";
 import {
   BookOpen,
-  Check,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
-  Copy,
   ExternalLink,
   Inbox,
   KanbanSquare,
@@ -29,6 +27,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useBrain } from "./BrainProvider";
+import { CopyButton } from "./CopyButton";
 import { buildContextPack } from "@/lib/context-pack";
 import {
   computeGraph3DLayout,
@@ -161,7 +160,6 @@ export function KnowledgeGraph() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [orbitToggle, setOrbitToggle] = useState<boolean | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   const autoOrbit = orbitToggle ?? !prefersReducedMotion;
@@ -372,8 +370,41 @@ export function KnowledgeGraph() {
 
     let rafId = 0;
     let lastTime = performance.now();
+    let isDocHidden = document.hidden;
+    let isContentSkipped = false;
+
+    const scheduleFrame = () => {
+      if (!rafId && !isDocHidden && !isContentSkipped) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(draw);
+      }
+    };
+
+    const stopFrame = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      isDocHidden = document.hidden;
+      if (isDocHidden) stopFrame();
+      else scheduleFrame();
+    };
+
+    const onContentVisibility = (event: Event & { skipped?: boolean }) => {
+      isContentSkipped = Boolean(event.skipped);
+      if (isContentSkipped) stopFrame();
+      else scheduleFrame();
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    container.addEventListener("contentvisibilityautostatechange", onContentVisibility);
 
     const draw = (now: number) => {
+      rafId = 0;
+      if (isDocHidden || isContentSkipped) return;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
@@ -418,7 +449,7 @@ export function KnowledgeGraph() {
       cam.targetZ += (target.targetZ - cam.targetZ) * lerp;
 
       if (width < 2 || height < 2) {
-        rafId = requestAnimationFrame(draw);
+        scheduleFrame();
         return;
       }
 
@@ -557,7 +588,7 @@ export function KnowledgeGraph() {
       });
 
       // Draw 3D spheres sorted back-to-front (highest depth first)
-      const backToFront = [...projectedList].sort((a, b) => b.depth - a.depth);
+      const backToFront = projectedList.toSorted((a, b) => b.depth - a.depth);
       const labelCandidates: Array<{
         item: ProjectedNode;
         priority: number;
@@ -716,14 +747,19 @@ export function KnowledgeGraph() {
       }
       ctx.restore();
 
-      rafId = requestAnimationFrame(draw);
+      scheduleFrame();
     };
 
-    rafId = requestAnimationFrame(draw);
+    scheduleFrame();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      stopFrame();
       ro.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      container.removeEventListener(
+        "contentvisibilityautostatechange",
+        onContentVisibility
+      );
       colorSchemeQuery.removeEventListener("change", onColorSchemeChange);
     };
   }, []);
@@ -794,26 +830,21 @@ export function KnowledgeGraph() {
     }
   };
 
-  const handleCopyContextPack = async (noteMeta: SearchNote) => {
-    try {
-      const res = await fetch(
-        `/api/brain/note?path=${encodeURIComponent(noteMeta.path)}`,
-        { cache: "no-store" }
-      );
-      if (!res.ok) return;
-      const fullNote = (await res.json()) as NoteRecord;
-      const rules = noteMetaMap.get("working-rules")?.excerpt;
-      const pack = buildContextPack({
-        focusNote: fullNote,
-        searchIndex: indexPayload?.searchIndex ?? null,
-        workingRulesExcerpt: rules,
-      });
-      await navigator.clipboard.writeText(pack);
-      setCopiedId(noteMeta.id);
-      setTimeout(() => setCopiedId(null), 1800);
-    } catch {
-      // Ignore clipboard failures cleanly
+  const getContextPackText = async (noteMeta: SearchNote): Promise<string> => {
+    const res = await fetch(
+      `/api/brain/note?path=${encodeURIComponent(noteMeta.path)}`,
+      { cache: "no-store" }
+    );
+    if (!res.ok) {
+      throw new Error("Could not load note for context pack");
     }
+    const fullNote = (await res.json()) as NoteRecord;
+    const rules = noteMetaMap.get("working-rules")?.excerpt;
+    return buildContextPack({
+      focusNote: fullNote,
+      searchIndex: indexPayload?.searchIndex ?? null,
+      workingRulesExcerpt: rules,
+    });
   };
 
   const syncDotClass =
@@ -824,7 +855,10 @@ export function KnowledgeGraph() {
         : "bg-[var(--domain-projects)]";
 
   return (
-    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-[var(--bg)]">
+    <div
+      ref={containerRef}
+      className="graph-stage relative h-full w-full overflow-hidden bg-[var(--bg)]"
+    >
       {/* Full-Screen 3D Canvas */}
       <canvas
         ref={canvasRef}
@@ -1160,23 +1194,11 @@ export function KnowledgeGraph() {
               <ExternalLink className="h-3.5 w-3.5" />
               Open Note
             </Link>
-            <button
-              type="button"
-              onClick={() => void handleCopyContextPack(activeSearchNote)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-medium text-[var(--fg)] hover:border-[var(--accent)]"
-            >
-              {copiedId === activeSearchNote.id ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-[var(--domain-projects)]" />
-                  Copied Pack
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  Context Pack
-                </>
-              )}
-            </button>
+            <CopyButton
+              getText={() => getContextPackText(activeSearchNote)}
+              label="Context Pack"
+              copiedLabel="Copied Pack"
+            />
           </div>
         </aside>
       )}

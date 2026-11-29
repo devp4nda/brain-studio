@@ -47,7 +47,7 @@ export function computeGraph3DLayout(
 ): Node3D[] {
   if (nodes.length === 0) return [];
 
-  const sortedNodes = [...nodes].sort((a, b) => a.id.localeCompare(b.id));
+  const sortedNodes = nodes.toSorted((a, b) => a.id.localeCompare(b.id));
   const byDomain = new Map<VaultDomain, GraphNode[]>();
   for (const n of sortedNodes) {
     const arr = byDomain.get(n.domain) ?? [];
@@ -218,7 +218,7 @@ export function findHitNode(
   pointerX: number,
   pointerY: number
 ): ProjectedNode | null {
-  const frontToBack = [...projected].sort((a, b) => a.depth - b.depth);
+  const frontToBack = projected.toSorted((a, b) => a.depth - b.depth);
   for (const item of frontToBack) {
     const dx = pointerX - item.sx;
     const dy = pointerY - item.sy;

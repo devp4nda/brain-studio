@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, Copy, Eye, FileEdit, GitCommit, Columns2 } from "lucide-react";
+import { AlertTriangle, Eye, FileEdit, GitCommit, Columns2 } from "lucide-react";
 import { useBrain } from "./BrainProvider";
+import { CopyButton } from "./CopyButton";
 import { MarkdownView } from "./MarkdownView";
 import { NativeDialog } from "./NativeDialog";
 import { readCachedNote, writeCachedNote } from "@/lib/cache";
@@ -23,8 +24,6 @@ export function NoteEditor({ notePath }: NoteEditorProps) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<"read" | "split" | "edit">("read");
-  const [copiedPack, setCopiedPack] = useState(false);
-  const [copiedDraft, setCopiedDraft] = useState(false);
   const [commitOpen, setCommitOpen] = useState(false);
   const [commitMessage, setCommitMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -155,10 +154,10 @@ export function NoteEditor({ notePath }: NoteEditorProps) {
     }
   };
 
-  const handleCopyContextPack = async () => {
-    if (!note) return;
+  const getContextPackText = () => {
+    if (!note) return "";
     const rules = notesList.find((n) => n.id === "working-rules")?.excerpt;
-    const pack = buildContextPack({
+    return buildContextPack({
       focusNote: {
         ...note,
         content: draft,
@@ -169,9 +168,6 @@ export function NoteEditor({ notePath }: NoteEditorProps) {
       searchIndex: indexPayload?.searchIndex ?? null,
       workingRulesExcerpt: rules,
     });
-    await navigator.clipboard.writeText(pack);
-    setCopiedPack(true);
-    setTimeout(() => setCopiedPack(false), 1800);
   };
 
   if (loading && !note) {
@@ -263,23 +259,11 @@ export function NoteEditor({ notePath }: NoteEditorProps) {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void handleCopyContextPack()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--fg)] hover:border-[var(--accent)]"
-          >
-            {copiedPack ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-[var(--domain-projects)]" />
-                Copied Pack
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                Copy Context Pack
-              </>
-            )}
-          </button>
+          <CopyButton
+            getText={getContextPackText}
+            label="Copy Context Pack"
+            copiedLabel="Copied Pack"
+          />
 
           <button
             type="button"
@@ -310,17 +294,11 @@ export function NoteEditor({ notePath }: NoteEditorProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={async () => {
-                await navigator.clipboard.writeText(draft);
-                setCopiedDraft(true);
-                setTimeout(() => setCopiedDraft(false), 1800);
-              }}
-              className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--fg)]"
-            >
-              {copiedDraft ? "Copied draft" : "Copy my draft"}
-            </button>
+            <CopyButton
+              getText={() => draft}
+              label="Copy my draft"
+              copiedLabel="Copied draft"
+            />
             <button
               type="button"
               onClick={() => {

@@ -1,16 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import {
-  Check,
-  Copy,
-  KanbanSquare,
-  Network,
-  Plus,
-  ShieldCheck,
-} from "lucide-react";
+import { KanbanSquare, Network, Plus, ShieldCheck } from "lucide-react";
 import { useBrain } from "./BrainProvider";
+import { CopyButton } from "./CopyButton";
 
 const FOLDERS = [
   {
@@ -71,17 +64,6 @@ const SHORTCUTS = [
 
 export function UsageGuide() {
   const { setCommandOpen } = useBrain();
-  const [copiedPromptId, setCopiedPromptId] = useState<string | null>(null);
-
-  const handleCopyPrompt = async (id: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedPromptId(id);
-      setTimeout(() => setCopiedPromptId(null), 1800);
-    } catch {
-      // Ignore clipboard failures cleanly
-    }
-  };
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 pb-8">
@@ -245,23 +227,13 @@ export function UsageGuide() {
                     {item.prompt}
                   </code>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyPrompt(item.id, item.prompt)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--fg)] hover:border-[var(--accent)]"
-                >
-                  {copiedPromptId === item.id ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-[var(--domain-projects)]" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      Copy Prompt
-                    </>
-                  )}
-                </button>
+                <CopyButton
+                  getText={() => item.prompt}
+                  label="Copy Prompt"
+                  copiedLabel="Copied"
+                  ariaLabel={`Copy prompt: ${item.title}`}
+                  className="shrink-0 bg-[var(--surface)]"
+                />
               </div>
             ))}
           </div>

@@ -70,6 +70,7 @@ export async function GET(request: NextRequest) {
         code,
         redirect_uri: redirectUri,
       }),
+      signal: AbortSignal.timeout(10_000),
       cache: "no-store",
     });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { commitGitHubNote, GitHubApiError } from "../github";
+import { commitGitHubNote, fetchAuthenticatedUser, GitHubApiError } from "../github";
 
 describe("commitGitHubNote conflict handling", () => {
   it("returns structured 409 conflict payload when remote SHA changed", async () => {
@@ -42,5 +42,16 @@ describe("commitGitHubNote conflict handling", () => {
         remoteContent: "# Remote Updated\n",
       },
     } satisfies Partial<GitHubApiError>);
+  });
+
+  it("maps TimeoutError DOMException to 504 GitHubApiError with cause", async () => {
+    const timeoutErr = new DOMException("Timed out", "TimeoutError");
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValueOnce(timeoutErr);
+
+    await expect(fetchAuthenticatedUser("fake-token", fetchMock)).rejects.toMatchObject({
+      status: 504,
+      message: "GitHub API request timed out.",
+      cause: timeoutErr,
+    });
   });
 });
