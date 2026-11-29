@@ -71,14 +71,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   if (!session?.authenticated) {
-    const errorMessage =
-      authError === "forbidden"
-        ? "That GitHub account is not allowlisted for this private brain."
-        : authError === "oauth_unconfigured"
-          ? "GitHub OAuth environment variables are not configured on this host yet."
-          : authError
-            ? `Sign-in failed (${authError}). Please try again.`
-            : null;
+    const errorMessages: Record<string, string> = {
+      forbidden: "That GitHub account is not allowlisted for this private brain.",
+      oauth_unconfigured:
+        "GitHub OAuth environment variables are not configured on this host yet.",
+      redirect_uri_mismatch:
+        "GitHub OAuth Redirect URI mismatch. Check that your OAuth App callback URL matches this domain's /api/auth/callback exactly.",
+      incorrect_client_credentials:
+        "GitHub rejected GITHUB_CLIENT_ID or GITHUB_CLIENT_SECRET. Verify both values in Vercel Environment Variables.",
+      bad_verification_code:
+        "The GitHub authorization code expired or was already used. Please click Sign in with GitHub again.",
+      access_denied: "GitHub sign-in was canceled before authorization completed.",
+    };
+    const errorMessage = authError
+      ? (errorMessages[authError] ??
+          `Sign-in failed (${authError}). Please try again.`)
+      : null;
 
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
