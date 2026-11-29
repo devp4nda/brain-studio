@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import {
   BookOpen,
+  CircleHelp,
   GitBranch,
   Inbox,
   KanbanSquare,
@@ -18,7 +19,13 @@ import {
 import { useBrain } from "./BrainProvider";
 import { CommandModal } from "./CommandModal";
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  immersive = false,
+}: {
+  children: React.ReactNode;
+  immersive?: boolean;
+}) {
   const pathname = usePathname();
   const {
     session,
@@ -44,6 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/projects", label: "Project Board", icon: KanbanSquare },
     { href: "/inbox", label: "Inbox", icon: Inbox, count: inboxCount },
     { href: "/notes", label: "All Notes", icon: BookOpen },
+    { href: "/guide", label: "How to Use", icon: CircleHelp },
   ];
 
   const syncLabel =
@@ -138,6 +146,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </a>
           )}
         </div>
+      </div>
+    );
+  }
+
+  if (immersive) {
+    return (
+      <div className="relative h-[100dvh] w-full overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
+        {children}
+        <CommandModal />
       </div>
     );
   }
