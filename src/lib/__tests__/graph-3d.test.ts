@@ -5,6 +5,7 @@ import {
   findHitNode,
   projectPoint3D,
   rotatePoint3D,
+  toRgba,
 } from "../graph-3d";
 import type { GraphEdge, GraphNode } from "../types";
 
@@ -106,5 +107,14 @@ describe("3D graph math & layout", () => {
       300
     );
     expect(hit?.node.id).toBe(layout[1].id);
+  });
+
+  it("resolves hex, rgb, and unresolved light-dark() strings into safe rgba()", () => {
+    expect(toRgba("#2563eb", 0.5)).toBe("rgba(37, 99, 235, 0.5)");
+    expect(toRgba("#fff", 0.25)).toBe("rgba(255, 255, 255, 0.25)");
+    expect(toRgba("rgb(10, 20, 30)", 1.5)).toBe("rgba(10, 20, 30, 1)");
+    expect(toRgba("light-dark(#1d4ed8, #60a5fa)", 0.08, "#60a5fa")).toBe(
+      "rgba(96, 165, 250, 0.08)"
+    );
   });
 });

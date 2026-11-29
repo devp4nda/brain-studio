@@ -229,3 +229,39 @@ export function findHitNode(
   }
   return null;
 }
+
+function parseRgbChannels(color: string): [number, number, number] | null {
+  const trimmed = color.trim();
+  const hex6 = trimmed.match(/^#([0-9a-f]{6})$/i);
+  if (hex6) {
+    const int = parseInt(hex6[1], 16);
+    return [(int >> 16) & 255, (int >> 8) & 255, int & 255];
+  }
+  const hex3 = trimmed.match(/^#([0-9a-f]{3})$/i);
+  if (hex3) {
+    const [r, g, b] = hex3[1].split("").map((ch) => parseInt(ch + ch, 16));
+    return [r, g, b];
+  }
+  const rgbMatch = trimmed.match(
+    /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*[\d.]+\s*)?\)$/i
+  );
+  if (rgbMatch) {
+    return [
+      Math.min(255, Number(rgbMatch[1])),
+      Math.min(255, Number(rgbMatch[2])),
+      Math.min(255, Number(rgbMatch[3])),
+    ];
+  }
+  return null;
+}
+
+export function toRgba(
+  color: string,
+  alpha: number,
+  fallbackHex = "#60a5fa"
+): string {
+  const clamped = Math.max(0, Math.min(1, alpha));
+  const channels =
+    parseRgbChannels(color) ?? parseRgbChannels(fallbackHex) ?? [96, 165, 250];
+  return `rgba(${channels[0]}, ${channels[1]}, ${channels[2]}, ${clamped})`;
+}

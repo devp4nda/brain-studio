@@ -35,6 +35,7 @@ import {
   computeOrbitAnglesForNode,
   findHitNode,
   projectPoint3D,
+  toRgba,
   type Camera3D,
   type Node3D,
   type ProjectedNode,
@@ -67,55 +68,71 @@ interface PaletteColors {
 }
 
 function readThemePalette(): PaletteColors {
+  const isDark =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+  const defaults: PaletteColors = isDark
+    ? {
+        bg: "#0e1116",
+        surface: "#161b22",
+        surfaceSubtle: "#1f2630",
+        border: "#2c3543",
+        fg: "#edf1f7",
+        muted: "#98a2b3",
+        accent: "#60a5fa",
+        domains: {
+          core: "#60a5fa",
+          projects: "#34d399",
+          ideas: "#fbbf24",
+          inbox: "#c084fc",
+        },
+      }
+    : {
+        bg: "#f7f6f2",
+        surface: "#ffffff",
+        surfaceSubtle: "#efede7",
+        border: "#dedad0",
+        fg: "#181a1f",
+        muted: "#5c6270",
+        accent: "#1d4ed8",
+        domains: {
+          core: "#2563eb",
+          projects: "#059669",
+          ideas: "#d97706",
+          inbox: "#7c3aed",
+        },
+      };
+
   if (typeof window === "undefined") {
-    return {
-      bg: "#0e1116",
-      surface: "#161b22",
-      surfaceSubtle: "#1f2630",
-      border: "#2c3543",
-      fg: "#edf1f7",
-      muted: "#98a2b3",
-      accent: "#60a5fa",
-      domains: {
-        core: "#60a5fa",
-        projects: "#34d399",
-        ideas: "#fbbf24",
-        inbox: "#c084fc",
-      },
-    };
+    return defaults;
   }
+
   const styles = getComputedStyle(document.documentElement);
-  const val = (name: string, fallback: string) =>
-    styles.getPropertyValue(name).trim() || fallback;
+  const suffix = isDark ? "dark" : "light";
+  const val = (baseName: string, fallback: string) => {
+    const raw = styles.getPropertyValue(`--${baseName}-${suffix}`).trim();
+    if (!raw || raw.includes("light-dark(") || raw.includes("var(")) {
+      return fallback;
+    }
+    return raw;
+  };
 
   return {
-    bg: val("--bg", "#0e1116"),
-    surface: val("--surface", "#161b22"),
-    surfaceSubtle: val("--surface-subtle", "#1f2630"),
-    border: val("--border", "#2c3543"),
-    fg: val("--fg", "#edf1f7"),
-    muted: val("--muted", "#98a2b3"),
-    accent: val("--accent", "#60a5fa"),
+    bg: val("bg", defaults.bg),
+    surface: val("surface", defaults.surface),
+    surfaceSubtle: val("surface-subtle", defaults.surfaceSubtle),
+    border: val("border", defaults.border),
+    fg: val("fg", defaults.fg),
+    muted: val("muted", defaults.muted),
+    accent: val("accent", defaults.accent),
     domains: {
-      core: val("--domain-core", "#60a5fa"),
-      projects: val("--domain-projects", "#34d399"),
-      ideas: val("--domain-ideas", "#fbbf24"),
-      inbox: val("--domain-inbox", "#c084fc"),
+      core: val("domain-core", defaults.domains.core),
+      projects: val("domain-projects", defaults.domains.projects),
+      ideas: val("domain-ideas", defaults.domains.ideas),
+      inbox: val("domain-inbox", defaults.domains.inbox),
     },
   };
-}
-
-function withAlpha(color: string, alpha: number): string {
-  const hex = color.trim();
-  const match = hex.match(/^#([0-9a-f]{6})$/i);
-  if (match) {
-    const int = parseInt(match[1], 16);
-    const r = (int >> 16) & 255;
-    const g = (int >> 8) & 255;
-    const b = int & 255;
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  }
-  return color;
 }
 
 function subscribeReducedMotion(cb: () => void) {
@@ -400,6 +417,11 @@ export function KnowledgeGraph() {
       cam.targetY += (target.targetY - cam.targetY) * lerp;
       cam.targetZ += (target.targetZ - cam.targetZ) * lerp;
 
+      if (width < 2 || height < 2) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
+
       ctx.clearRect(0, 0, width, height);
 
       // Subtle atmospheric backdrop gradient
@@ -411,7 +433,7 @@ export function KnowledgeGraph() {
         height / 2,
         Math.max(width, height) * 0.65
       );
-      bgGlow.addColorStop(0, withAlpha(palette.accent, 0.08));
+      bgGlow.addColorStop(0, toRgba(palette.accent, 0.08));
       bgGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = bgGlow;
       ctx.fillRect(0, 0, width, height);
@@ -419,7 +441,7 @@ export function KnowledgeGraph() {
       // Draw faint 3D spherical coordinate rings so rotation feels unmistakably spatial
       const ringRadius = 215;
       ctx.save();
-      ctx.strokeStyle = withAlpha(palette.border, 0.42);
+      ctx.strokeStyle = toRgba(palette.border, 0.42, "#475569");
       ctx.lineWidth = 1;
       for (const tilt of [0, Math.PI / 2]) {
         ctx.beginPath();
@@ -503,7 +525,7 @@ export function KnowledgeGraph() {
         if (edge.kind === "sharedTag") ctx.setLineDash([4, 4]);
         ctx.moveTo(pa.sx, pa.sy);
         ctx.quadraticCurveTo(ctrlX, ctrlY, pb.sx, pb.sy);
-        ctx.strokeStyle = withAlpha(
+        ctx.strokeStyle = toRgba(
           touchesFocus ? palette.accent : palette.muted,
           alpha
         );
@@ -525,7 +547,7 @@ export function KnowledgeGraph() {
           ctx.setLineDash([]);
           ctx.beginPath();
           ctx.arc(px, py, touchesFocus ? 3.1 : 2.1, 0, Math.PI * 2);
-          ctx.fillStyle = withAlpha(
+          ctx.fillStyle = toRgba(
             touchesFocus ? palette.accent : palette.fg,
             touchesFocus ? 0.95 : 0.55
           );
@@ -580,7 +602,7 @@ export function KnowledgeGraph() {
             sy,
             radius * 2.4 * pulse
           );
-          halo.addColorStop(0, withAlpha(baseColor, 0.42));
+          halo.addColorStop(0, toRgba(baseColor, 0.42));
           halo.addColorStop(1, "rgba(0, 0, 0, 0)");
           ctx.fillStyle = halo;
           ctx.beginPath();
@@ -598,8 +620,8 @@ export function KnowledgeGraph() {
           radius
         );
         sphereGrad.addColorStop(0, "#ffffff");
-        sphereGrad.addColorStop(0.28, baseColor);
-        sphereGrad.addColorStop(1, withAlpha(baseColor, 0.72));
+        sphereGrad.addColorStop(0.28, toRgba(baseColor, 1));
+        sphereGrad.addColorStop(1, toRgba(baseColor, 0.72));
 
         ctx.beginPath();
         ctx.arc(sx, sy, radius, 0, Math.PI * 2);
@@ -609,7 +631,9 @@ export function KnowledgeGraph() {
         // Crisp rim border
         ctx.lineWidth = isSelected ? 2.4 : isHovered ? 2 : 1.2;
         ctx.strokeStyle =
-          isSelected || isHovered ? palette.fg : withAlpha(palette.surface, 0.85);
+          isSelected || isHovered
+            ? toRgba(palette.fg, 1)
+            : toRgba(palette.surface, 0.85, "#ffffff");
         ctx.stroke();
 
         ctx.restore();
@@ -676,16 +700,18 @@ export function KnowledgeGraph() {
         drawnCount += 1;
 
         ctx.globalAlpha = cand.alpha;
-        ctx.fillStyle = withAlpha(palette.surface, 0.88);
+        ctx.fillStyle = toRgba(palette.surface, 0.88, "#161b22");
         ctx.strokeStyle =
-          cand.priority >= 90 ? palette.accent : withAlpha(palette.border, 0.9);
+          cand.priority >= 90
+            ? toRgba(palette.accent, 1)
+            : toRgba(palette.border, 0.9, "#2c3543");
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.roundRect(sx - boxW / 2, ly - boxH / 2, boxW, boxH, 6);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = palette.fg;
+        ctx.fillStyle = toRgba(palette.fg, 1, "#edf1f7");
         ctx.fillText(labelText, sx, ly);
       }
       ctx.restore();
