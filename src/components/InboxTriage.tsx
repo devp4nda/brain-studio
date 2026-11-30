@@ -17,7 +17,8 @@ export function InboxTriage() {
     setCommandOpen,
     applyOptimisticNoteUpdate,
     removeOptimisticNote,
-    refreshIndex,
+    schedulePostWriteSync,
+    markSessionExpired,
   } = useBrain();
   const [busyPath, setBusyPath] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<SearchNote | null>(null);
@@ -36,7 +37,11 @@ export function InboxTriage() {
         { cache: "no-store" }
       );
       if (!readRes.ok) {
-        throw new Error("Could not read inbox note.");
+        const err = (await readRes.json().catch(() => ({}))) as { error?: string };
+        if (readRes.status === 401) {
+          markSessionExpired(err.error);
+        }
+        throw new Error(err.error || "Could not read inbox note.");
       }
       const source = (await readRes.json()) as NoteRecord;
       const targetPath = `${targetDomain}/${source.frontmatter.id}.md`;
@@ -61,6 +66,9 @@ export function InboxTriage() {
           error?: string;
           message?: string;
         };
+        if (createRes.status === 401) {
+          markSessionExpired(err.error);
+        }
         throw new Error(err.message || err.error || `Failed to create ${targetPath}`);
       }
       const created = (await createRes.json()) as NoteRecord;
@@ -75,7 +83,13 @@ export function InboxTriage() {
         }),
       });
       if (!delRes.ok) {
-        throw new Error("Created target note, but failed to delete old inbox copy.");
+        const err = (await delRes.json().catch(() => ({}))) as { error?: string };
+        if (delRes.status === 401) {
+          markSessionExpired(err.error);
+        }
+        throw new Error(
+          err.error || "Created target note, but failed to delete old inbox copy."
+        );
       }
 
       await deleteCachedNote(item.path);
@@ -86,7 +100,7 @@ export function InboxTriage() {
         kind: "ok",
         text: `Promoted "${item.title}" to ${targetPath}.`,
       });
-      void refreshIndex();
+      schedulePostWriteSync();
     } catch (err) {
       setFeedback({
         kind: "error",
@@ -107,7 +121,13 @@ export function InboxTriage() {
         `/api/brain/note?path=${encodeURIComponent(target.path)}`,
         { cache: "no-store" }
       );
-      if (!readRes.ok) throw new Error("Failed to read note SHA before deleting.");
+      if (!readRes.ok) {
+        const err = (await readRes.json().catch(() => ({}))) as { error?: string };
+        if (readRes.status === 401) {
+          markSessionExpired(err.error);
+        }
+        throw new Error(err.error || "Failed to read note SHA before deleting.");
+      }
       const note = (await readRes.json()) as NoteRecord;
 
       const delRes = await fetch("/api/brain/note", {
@@ -119,13 +139,19 @@ export function InboxTriage() {
           message: `chore(inbox): delete ${target.path}`,
         }),
       });
-      if (!delRes.ok) throw new Error("Delete failed.");
+      if (!delRes.ok) {
+        const err = (await delRes.json().catch(() => ({}))) as { error?: string };
+        if (delRes.status === 401) {
+          markSessionExpired(err.error);
+        }
+        throw new Error(err.error || "Delete failed.");
+      }
 
       await deleteCachedNote(target.path);
       removeOptimisticNote(target.path);
       setConfirmDelete(null);
       setFeedback({ kind: "ok", text: `Deleted ${target.path}.` });
-      void refreshIndex();
+      schedulePostWriteSync();
     } catch (err) {
       setFeedback({
         kind: "error",

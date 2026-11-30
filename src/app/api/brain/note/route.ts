@@ -3,13 +3,30 @@ import { GitHubApiError } from "@/lib/github";
 import { validateVaultPath } from "@/lib/vault-path";
 import { getVaultNote, removeVaultNote, saveVaultNote } from "@/lib/vault-service";
 
-function handleApiError(err: unknown) {
+function handleApiError(err: unknown, method: string) {
   if (err instanceof GitHubApiError) {
     if (err.status === 409 && err.conflict) {
       return NextResponse.json(err.conflict, { status: 409 });
     }
-    return NextResponse.json({ error: err.message }, { status: err.status });
+    console.error("[api/brain/note]", {
+      method,
+      status: err.status,
+      message: err.message,
+    });
+    return NextResponse.json(
+      {
+        error: err.message,
+        ...(err.status === 401 ? { code: "auth_expired" } : {}),
+      },
+      { status: err.status }
+    );
   }
+  console.error("[api/brain/note]", {
+    method,
+    status: 500,
+    name: err instanceof Error ? err.name : "UnknownError",
+    message: err instanceof Error ? err.message : "Unexpected error",
+  });
   return NextResponse.json({ error: "Vault operation failed." }, { status: 500 });
 }
 
@@ -24,7 +41,7 @@ export async function GET(request: NextRequest) {
     const note = await getVaultNote(validated.path);
     return NextResponse.json(note);
   } catch (err) {
-    return handleApiError(err);
+    return handleApiError(err, "GET");
   }
 }
 
@@ -56,7 +73,7 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json(saved, { status: 201 });
   } catch (err) {
-    return handleApiError(err);
+    return handleApiError(err, "POST");
   }
 }
 
@@ -96,7 +113,7 @@ export async function PUT(request: NextRequest) {
     });
     return NextResponse.json(saved);
   } catch (err) {
-    return handleApiError(err);
+    return handleApiError(err, "PUT");
   }
 }
 
@@ -136,6 +153,6 @@ export async function DELETE(request: NextRequest) {
     });
     return NextResponse.json({ ok: true });
   } catch (err) {
-    return handleApiError(err);
+    return handleApiError(err, "DELETE");
   }
 }

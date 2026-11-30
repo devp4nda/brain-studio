@@ -30,6 +30,7 @@ export function AppShell({
   const {
     session,
     sessionLoading,
+    sessionExpired,
     indexPayload,
     syncState,
     syncError,
@@ -93,11 +94,15 @@ export function AppShell({
       bad_verification_code:
         "The GitHub authorization code expired or was already used. Please click Sign in with GitHub again.",
       access_denied: "GitHub sign-in was canceled before authorization completed.",
+      session_expired:
+        "Your GitHub session expired or was revoked. Please sign in again.",
     };
     const errorMessage = authError
       ? (errorMessages[authError] ??
           `Sign-in failed (${authError}). Please try again.`)
-      : null;
+      : sessionExpired
+        ? errorMessages.session_expired
+        : null;
 
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
@@ -289,6 +294,24 @@ export function AppShell({
               </button>
             </div>
           </header>
+
+          {sessionExpired && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--danger)] bg-[var(--surface)] px-5 py-2.5 text-xs"
+            >
+              <span className="text-[var(--danger)]">
+                Your GitHub session expired or was revoked. Copy any unsaved edits if needed, then sign in again to resume syncing.
+              </span>
+              <a
+                href="/api/auth/login"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 font-medium text-[var(--accent-fg)] hover:opacity-95"
+              >
+                <GitBranch className="h-3.5 w-3.5" />
+                Sign in again
+              </a>
+            </div>
+          )}
 
           <main className="flex-1 p-5">{children}</main>
         </div>

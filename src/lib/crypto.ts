@@ -4,6 +4,9 @@ export interface SessionPayload {
   accessToken: string;
   login: string;
   issuedAt: number;
+  expiresAt?: number;
+  refreshToken?: string;
+  refreshExpiresAt?: number;
 }
 
 const ALGORITHM = "aes-256-gcm";
@@ -55,6 +58,16 @@ export function decryptSession(token: string, secret: string): SessionPayload | 
       accessToken: parsed.accessToken,
       login: parsed.login,
       issuedAt: parsed.issuedAt,
+      ...(typeof parsed.expiresAt === "number" && Number.isFinite(parsed.expiresAt)
+        ? { expiresAt: parsed.expiresAt }
+        : {}),
+      ...(typeof parsed.refreshToken === "string" && parsed.refreshToken.length > 0
+        ? { refreshToken: parsed.refreshToken }
+        : {}),
+      ...(typeof parsed.refreshExpiresAt === "number" &&
+      Number.isFinite(parsed.refreshExpiresAt)
+        ? { refreshExpiresAt: parsed.refreshExpiresAt }
+        : {}),
     };
   } catch {
     return null;

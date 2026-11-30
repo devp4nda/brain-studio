@@ -18,7 +18,12 @@ interface NoteEditorProps {
 }
 
 export function NoteEditor({ notePath }: NoteEditorProps) {
-  const { indexPayload, applyOptimisticNoteUpdate, refreshIndex } = useBrain();
+  const {
+    indexPayload,
+    applyOptimisticNoteUpdate,
+    schedulePostWriteSync,
+    markSessionExpired,
+  } = useBrain();
   const [note, setNote] = useState<NoteRecord | null>(null);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
@@ -56,6 +61,9 @@ export function NoteEditor({ notePath }: NoteEditorProps) {
         );
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
+          if (res.status === 401 && active) {
+            markSessionExpired(err.error);
+          }
           throw new Error(err.error || `Failed to load ${notePath}`);
         }
         const remote = (await res.json()) as NoteRecord;
@@ -76,7 +84,7 @@ export function NoteEditor({ notePath }: NoteEditorProps) {
     return () => {
       active = false;
     };
-  }, [notePath]);
+  }, [notePath, markSessionExpired]);
 
   const parsedPreview = useMemo(
     () => parseNoteMarkdown(draft || note?.content || "", notePath),
@@ -136,6 +144,9 @@ export function NoteEditor({ notePath }: NoteEditorProps) {
 
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
+        if (res.status === 401) {
+          markSessionExpired(err.error);
+        }
         throw new Error(err.error || "Failed to commit note.");
       }
 
@@ -146,7 +157,7 @@ export function NoteEditor({ notePath }: NoteEditorProps) {
       setCommitOpen(false);
       await writeCachedNote(saved);
       applyOptimisticNoteUpdate(saved);
-      void refreshIndex();
+      schedulePostWriteSync();
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Commit failed.");
     } finally {

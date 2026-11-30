@@ -76,6 +76,9 @@ export async function GET(request: NextRequest) {
 
     const tokenJson = (await tokenRes.json()) as {
       access_token?: string;
+      expires_in?: number;
+      refresh_token?: string;
+      refresh_token_expires_in?: number;
       error?: string;
       error_description?: string;
     };
@@ -100,10 +103,21 @@ export async function GET(request: NextRequest) {
       return errorRedirect("forbidden");
     }
 
+    const now = Date.now();
     await setSessionCookie({
       accessToken: tokenJson.access_token,
       login: user.login,
-      issuedAt: Date.now(),
+      issuedAt: now,
+      ...(typeof tokenJson.expires_in === "number" && Number.isFinite(tokenJson.expires_in)
+        ? { expiresAt: now + tokenJson.expires_in * 1000 }
+        : {}),
+      ...(typeof tokenJson.refresh_token === "string" && tokenJson.refresh_token.length > 0
+        ? { refreshToken: tokenJson.refresh_token }
+        : {}),
+      ...(typeof tokenJson.refresh_token_expires_in === "number" &&
+      Number.isFinite(tokenJson.refresh_token_expires_in)
+        ? { refreshExpiresAt: now + tokenJson.refresh_token_expires_in * 1000 }
+        : {}),
     });
 
     const response = NextResponse.redirect(new URL("/graph", origin));

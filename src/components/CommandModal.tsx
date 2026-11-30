@@ -16,6 +16,8 @@ export function CommandModal() {
     setCommandOpen,
     indexPayload,
     applyOptimisticNoteUpdate,
+    schedulePostWriteSync,
+    markSessionExpired,
   } = useBrain();
   const router = useRouter();
   const [tab, setTab] = useState<"search" | "capture">("search");
@@ -94,13 +96,20 @@ export function CommandModal() {
           message: `feat(${captureDomain}): capture ${id}`,
         }),
       });
-      const data = (await res.json()) as NoteRecord & { error?: string; message?: string };
+      const data = (await res.json().catch(() => ({}))) as NoteRecord & {
+        error?: string;
+        message?: string;
+      };
       if (!res.ok) {
+        if (res.status === 401) {
+          markSessionExpired(data.error);
+        }
         throw new Error(data.message || data.error || "Failed to capture note.");
       }
 
       await writeCachedNote(data);
       applyOptimisticNoteUpdate(data);
+      schedulePostWriteSync();
       setCaptureTitle("");
       setCaptureTags("");
       setCaptureBody("");

@@ -31,6 +31,40 @@ export class GitHubApiError extends Error {
 
 const GITHUB_TIMEOUT_MS = 10_000;
 
+export interface RefreshedGitHubTokens {
+  accessToken: string;
+  expiresAt?: number;
+  refreshToken?: string;
+  refreshExpiresAt?: number;
+}
+
+async function describeGitHubFailure(
+  res: Response,
+  fallbackContext: string
+): Promise<string> {
+  const payload = (await res.json().catch(() => null)) as {
+    message?: unknown;
+  } | null;
+  const ghMsg =
+    typeof payload?.message === "string" && payload.message.trim().length > 0
+      ? payload.message.trim()
+      : "";
+
+  if (res.status === 401) {
+    return "GitHub session expired or revoked (401). Please sign in again.";
+  }
+  if (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0") {
+    return "GitHub API rate limit reached (403). Please wait a minute and try again.";
+  }
+  if (res.status === 403) {
+    return `${fallbackContext} (403: ${ghMsg || "access forbidden — check repository permissions"}).`;
+  }
+  if (res.status === 404) {
+    return `${fallbackContext} (404: ${ghMsg || "repository, branch, or file not found"}).`;
+  }
+  return `${fallbackContext} (${res.status}${ghMsg ? `: ${ghMsg}` : ""}).`;
+}
+
 async function fetchWithTimeout(
   fetchImpl: typeof fetch,
   url: string,
@@ -77,13 +111,75 @@ export async function fetchAuthenticatedUser(
     cache: "no-store",
   });
   if (!res.ok) {
-    throw new GitHubApiError("Failed to verify GitHub user.", res.status);
+    throw new GitHubApiError(
+      await describeGitHubFailure(res, "Failed to verify GitHub user"),
+      res.status
+    );
   }
   const data = (await res.json()) as { login?: string };
   if (!data.login) {
     throw new GitHubApiError("GitHub user login missing.", 502);
   }
   return { login: data.login };
+}
+
+export async function refreshGitHubAccessToken(
+  params: {
+    refreshToken: string;
+    clientId: string;
+    clientSecret: string;
+  },
+  fetchImpl: typeof fetch = fetch
+): Promise<RefreshedGitHubTokens> {
+  const res = await fetchWithTimeout(
+    fetchImpl,
+    "https://github.com/login/oauth/access_token",
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": "brain-studio-app",
+      },
+      body: JSON.stringify({
+        client_id: params.clientId,
+        client_secret: params.clientSecret,
+        grant_type: "refresh_token",
+        refresh_token: params.refreshToken,
+      }),
+      cache: "no-store",
+    }
+  );
+
+  const json = (await res.json().catch(() => null)) as {
+    access_token?: string;
+    expires_in?: number;
+    refresh_token?: string;
+    refresh_token_expires_in?: number;
+    error?: string;
+  } | null;
+
+  if (!res.ok || !json?.access_token) {
+    throw new GitHubApiError(
+      "GitHub session expired. Please sign in again.",
+      401
+    );
+  }
+
+  const now = Date.now();
+  return {
+    accessToken: json.access_token,
+    ...(typeof json.expires_in === "number" && Number.isFinite(json.expires_in)
+      ? { expiresAt: now + json.expires_in * 1000 }
+      : {}),
+    ...(typeof json.refresh_token === "string" && json.refresh_token.length > 0
+      ? { refreshToken: json.refresh_token }
+      : {}),
+    ...(typeof json.refresh_token_expires_in === "number" &&
+    Number.isFinite(json.refresh_token_expires_in)
+      ? { refreshExpiresAt: now + json.refresh_token_expires_in * 1000 }
+      : {}),
+  };
 }
 
 async function fetchRawFile(
@@ -98,7 +194,10 @@ async function fetchRawFile(
     cache: "no-store",
   });
   if (!res.ok) {
-    throw new GitHubApiError(`Failed to read ${filePath} from GitHub.`, res.status);
+    throw new GitHubApiError(
+      await describeGitHubFailure(res, `Failed to read ${filePath} from GitHub`),
+      res.status
+    );
   }
   const payload = (await res.json()) as {
     content?: string;
@@ -115,21 +214,35 @@ async function fetchRawFile(
   return { content: decoded, sha: payload.sha };
 }
 
-export async function fetchGitHubIndex(
+export async function fetchGitHubHeadSha(
   token: string,
   target: GitHubTarget,
   fetchImpl: typeof fetch = fetch
-): Promise<VaultIndexPayload> {
+): Promise<string> {
   const refUrl = `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/git/ref/heads/${encodeURIComponent(target.branch)}`;
   const refRes = await fetchWithTimeout(fetchImpl, refUrl, {
     headers: githubHeaders(token),
     cache: "no-store",
   });
   if (!refRes.ok) {
-    throw new GitHubApiError("Unable to fetch brain repository head commit.", refRes.status);
+    throw new GitHubApiError(
+      await describeGitHubFailure(
+        refRes,
+        "Unable to fetch brain repository head commit"
+      ),
+      refRes.status
+    );
   }
   const refJson = (await refRes.json()) as { object?: { sha?: string } };
-  const headSha = refJson.object?.sha ?? "unknown";
+  return refJson.object?.sha ?? "unknown";
+}
+
+export async function fetchGitHubIndex(
+  token: string,
+  target: GitHubTarget,
+  fetchImpl: typeof fetch = fetch
+): Promise<VaultIndexPayload> {
+  const headSha = await fetchGitHubHeadSha(token, target, fetchImpl);
 
   const [graphFile, searchFile] = await Promise.all([
     fetchRawFile(token, target, ".brain/graph-index.json", fetchImpl),
@@ -210,13 +323,17 @@ export async function commitGitHubNote(
     } catch (err) {
       if (err instanceof GitHubApiError && err.status === 409) throw err;
     }
-    const text = await res.text();
-    throw new GitHubApiError(`GitHub rejected commit: ${text}`, res.status);
+    throw new GitHubApiError(
+      await describeGitHubFailure(res, "GitHub rejected commit"),
+      res.status
+    );
   }
 
   if (!res.ok) {
-    const text = await res.text();
-    throw new GitHubApiError(`GitHub commit failed (${res.status}): ${text}`, res.status);
+    throw new GitHubApiError(
+      await describeGitHubFailure(res, "GitHub commit failed"),
+      res.status
+    );
   }
 
   const json = (await res.json()) as { content?: { sha?: string } };
@@ -266,6 +383,9 @@ export async function deleteGitHubNote(
     });
   }
   if (!res.ok) {
-    throw new GitHubApiError(`Failed to delete ${params.path}.`, res.status);
+    throw new GitHubApiError(
+      await describeGitHubFailure(res, `Failed to delete ${params.path}`),
+      res.status
+    );
   }
 }

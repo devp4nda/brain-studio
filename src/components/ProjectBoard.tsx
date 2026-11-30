@@ -22,7 +22,8 @@ export function ProjectBoard() {
     indexPayload,
     syncState,
     applyOptimisticNoteUpdate,
-    refreshIndex,
+    schedulePostWriteSync,
+    markSessionExpired,
     setCommandOpen,
   } = useBrain();
   const [viewMode, setViewMode] = useState<"board" | "list">("board");
@@ -55,7 +56,11 @@ export function ProjectBoard() {
         { cache: "no-store" }
       );
       if (!getRes.ok) {
-        throw new Error("Could not read current note from vault.");
+        const err = (await getRes.json().catch(() => ({}))) as { error?: string };
+        if (getRes.status === 401) {
+          markSessionExpired(err.error);
+        }
+        throw new Error(err.error || "Could not read current note from vault.");
       }
       const currentNote = (await getRes.json()) as NoteRecord;
       const updatedContent = updateNoteFrontmatter(currentNote.content, note.path, {
@@ -81,6 +86,9 @@ export function ProjectBoard() {
 
       if (!putRes.ok) {
         const err = (await putRes.json().catch(() => ({}))) as { error?: string };
+        if (putRes.status === 401) {
+          markSessionExpired(err.error);
+        }
         throw new Error(err.error || "Failed to update project status.");
       }
 
@@ -96,7 +104,7 @@ export function ProjectBoard() {
         kind: "ok",
         text: `Updated ${note.title} -> ${nextStatus} (${saved.path}).`,
       });
-      void refreshIndex();
+      schedulePostWriteSync();
     } catch (err) {
       setStatusOverrides((prev) => ({ ...prev, [note.path]: prevStatus }));
       setFeedback({

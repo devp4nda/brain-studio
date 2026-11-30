@@ -15,6 +15,7 @@ import {
   ChevronRight,
   CircleHelp,
   ExternalLink,
+  GitBranch,
   Inbox,
   KanbanSquare,
   Pause,
@@ -147,7 +148,14 @@ function getReducedMotionSnapshot() {
 }
 
 export function KnowledgeGraph() {
-  const { indexPayload, syncState, setCommandOpen, refreshIndex } = useBrain();
+  const {
+    indexPayload,
+    syncState,
+    sessionExpired,
+    setCommandOpen,
+    refreshIndex,
+    markSessionExpired,
+  } = useBrain();
   const prefersReducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
@@ -836,7 +844,11 @@ export function KnowledgeGraph() {
       { cache: "no-store" }
     );
     if (!res.ok) {
-      throw new Error("Could not load note for context pack");
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.status === 401) {
+        markSessionExpired(err.error);
+      }
+      throw new Error(err.error || "Could not load note for context pack");
     }
     const fullNote = (await res.json()) as NoteRecord;
     const rules = noteMetaMap.get("working-rules")?.excerpt;
@@ -1064,6 +1076,26 @@ export function KnowledgeGraph() {
           </div>
         </div>
       </div>
+
+      {sessionExpired && (
+        <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-3.5">
+          <div
+            role="alert"
+            className="pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-xl border border-[var(--danger)] bg-[var(--surface)]/95 px-3.5 py-2 text-xs shadow-lg backdrop-blur-md"
+          >
+            <span className="text-[var(--danger)]">
+              GitHub session expired or revoked.
+            </span>
+            <a
+              href="/api/auth/login"
+              className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1 font-medium text-[var(--accent-fg)] hover:opacity-95"
+            >
+              <GitBranch className="h-3 w-3" />
+              Sign in again
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Bottom-Left Floating Legend & Accessible Node Stepper */}
       <div className="pointer-events-none absolute bottom-3.5 left-3.5 z-10 flex flex-wrap items-center gap-2">
