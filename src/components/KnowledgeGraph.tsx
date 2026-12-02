@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import {
   BookOpen,
@@ -135,18 +134,6 @@ function readThemePalette(): PaletteColors {
   };
 }
 
-function subscribeReducedMotion(cb: () => void) {
-  if (typeof window === "undefined") return () => {};
-  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-  mq.addEventListener("change", cb);
-  return () => mq.removeEventListener("change", cb);
-}
-
-function getReducedMotionSnapshot() {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 export function KnowledgeGraph() {
   const {
     indexPayload,
@@ -156,21 +143,26 @@ export function KnowledgeGraph() {
     refreshIndex,
     markSessionExpired,
   } = useBrain();
-  const prefersReducedMotion = useSyncExternalStore(
-    subscribeReducedMotion,
-    getReducedMotionSnapshot,
-    () => false
-  );
 
   const [domainFilter, setDomainFilter] = useState<"all" | VaultDomain>("all");
   const [showTagLinks, setShowTagLinks] = useState(false);
   const [filterText, setFilterText] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [orbitToggle, setOrbitToggle] = useState<boolean | null>(null);
+  const [autoOrbit, setAutoOrbit] = useState(true);
+  const [reducedMotion, setReducedMotion] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  const autoOrbit = orbitToggle ?? !prefersReducedMotion;
+  useEffect(() => {
+    if (reducedMotion) {
+      document.documentElement.dataset.reducedMotion = "true";
+    } else {
+      delete document.documentElement.dataset.reducedMotion;
+    }
+    return () => {
+      delete document.documentElement.dataset.reducedMotion;
+    };
+  }, [reducedMotion]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -270,6 +262,15 @@ export function KnowledgeGraph() {
     velocityRef.current = { vyaw: 0, vpitch: 0 };
   }, []);
 
+  const handleToggleReducedMotion = useCallback(() => {
+    const next = !reducedMotion;
+    setReducedMotion(next);
+    setAutoOrbit(!next);
+    if (next) {
+      velocityRef.current = { vyaw: 0, vpitch: 0 };
+    }
+  }, [reducedMotion]);
+
   const stepNode = useCallback(
     (delta: number) => {
       if (nodes3D.length === 0) return;
@@ -308,7 +309,7 @@ export function KnowledgeGraph() {
     activeNodeId,
     hoveredId,
     autoOrbit,
-    prefersReducedMotion,
+    reducedMotion,
   });
 
   useEffect(() => {
@@ -320,7 +321,7 @@ export function KnowledgeGraph() {
       activeNodeId,
       hoveredId,
       autoOrbit,
-      prefersReducedMotion,
+      reducedMotion,
     };
   }, [
     nodes3D,
@@ -330,7 +331,7 @@ export function KnowledgeGraph() {
     activeNodeId,
     hoveredId,
     autoOrbit,
-    prefersReducedMotion,
+    reducedMotion,
   ]);
 
   // Non-passive wheel listener for smooth zoom without page scrolling
@@ -431,7 +432,10 @@ export function KnowledgeGraph() {
 
       // Smooth angular inertia after releasing drag
       if (!dragRef.current.active) {
-        if (
+        if (state.reducedMotion) {
+          velocityRef.current.vyaw = 0;
+          velocityRef.current.vpitch = 0;
+        } else if (
           Math.abs(velocityRef.current.vyaw) > 0.0001 ||
           Math.abs(velocityRef.current.vpitch) > 0.0001
         ) {
@@ -573,7 +577,7 @@ export function KnowledgeGraph() {
 
         // Animated light pulse traveling along connected wikilink edges
         if (
-          !state.prefersReducedMotion &&
+          !state.reducedMotion &&
           edge.kind === "wikilink" &&
           domainMatch &&
           (touchesFocus || (!focusId && idx % 2 === 0))
@@ -630,7 +634,7 @@ export function KnowledgeGraph() {
 
         // Ambient glow behind highlighted nodes
         if (isSelected || isHovered) {
-          const pulse = state.prefersReducedMotion
+          const pulse = state.reducedMotion
             ? 1
             : 1 + Math.sin(elapsedSec * 3.5) * 0.09;
           const halo = ctx.createRadialGradient(
@@ -1013,7 +1017,8 @@ export function KnowledgeGraph() {
           <div className="inline-flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setOrbitToggle(!autoOrbit)}
+              aria-pressed={autoOrbit}
+              onClick={() => setAutoOrbit((prev) => !prev)}
               aria-label={autoOrbit ? "Pause 3D orbit" : "Play 3D orbit"}
               title={autoOrbit ? "Pause rotation" : "Auto-rotate"}
               className="rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1.5 text-[var(--fg)] hover:border-[var(--accent)]"
@@ -1023,6 +1028,23 @@ export function KnowledgeGraph() {
               ) : (
                 <Play className="h-3.5 w-3.5" />
               )}
+            </button>
+            <button
+              type="button"
+              aria-pressed={reducedMotion}
+              onClick={handleToggleReducedMotion}
+              title={
+                reducedMotion
+                  ? "Turn off Reduced Motion (resumes 3D rotation and animations)"
+                  : "Turn on Reduced Motion (pauses 3D rotation and motion effects)"
+              }
+              className={`rounded-lg px-2 py-1 text-xs font-medium ${
+                reducedMotion
+                  ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                  : "border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--accent)]"
+              }`}
+            >
+              Reduced Motion
             </button>
             <button
               type="button"

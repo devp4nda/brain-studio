@@ -150,6 +150,12 @@ dialog::backdrop {
   }
 }
 
+html[data-reduced-motion="true"] dialog,
+html[data-reduced-motion="true"] dialog::backdrop {
+  transition-duration: 0.1s;
+  transform: none;
+}
+
 dialog[open] {
   color: var(--fg);
   background-color: var(--surface);
@@ -245,6 +251,12 @@ progress.loading-spinner:indeterminate {
     --progress-dash-animation: ;
     --arc-end: 158deg;
   }
+}
+
+html[data-reduced-motion="true"] progress.loading-spinner:indeterminate {
+  --_used-spinner-duration: 6s;
+  --progress-dash-animation: ;
+  --arc-end: 158deg;
 }
 
 @keyframes progress-spin {
