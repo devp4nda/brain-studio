@@ -28,7 +28,7 @@ Visual web interface for reading, organizing, and committing updates to the priv
 
 ```powershell
 npm install
-$env:BRAIN_LOCAL_VAULT_PATH="C:\Users\USER\.gemini\antigravity\scratch\second-brain"
+$env:BRAIN_LOCAL_VAULT_PATH="C:\path\to\second-brain"
 npm run dev
 ```
 
